@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kağıttan Dijital Quiz · Öğretmen Araçları</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/"><i>Ö</i> Öğretmen Araçları</a>
+  <nav><a href="/yanilgi">Yanılgı Dedektörü</a><a href="/puanla">Açık Uçlu Puanlayıcı</a><a href="/tara" aria-current="page">Kağıttan Quiz</a></nav>
+</header>
+<main>
+  <h1>📸 Kağıttan Dijital Quiz</h1>
+  <p class="lead">Elindeki basılı çalışma kağıdının ya da sınavın fotoğrafını çek. Yapay zekâ soruları, şıkları ve cevap anahtarını çıkarır; düzenleyip öğrencilerle paylaşabileceğin tıklanabilir bir quiz olur. Kağıt üzerindeki el yazısı yok sayılır.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1. Fotoğraf yükle</h2>
+      <div class="drop" id="drop">
+        <input type="file" id="file" accept="image/*" capture="environment" aria-label="Fotoğraf seç veya çek">
+        <div style="font-size:28px">📷</div>
+        <b>Fotoğraf çek veya seç</b>
+        <div class="muted">Bilgisayarda sürükleyip bırakabilirsin · JPG, PNG, HEIC · en fazla ~4 MB</div>
+      </div>
+      <div class="preview" id="pv"><img id="img" alt="Yüklenen kağıt"><div class="row" style="margin-top:8px"><button class="link" id="chg" type="button">Fotoğrafı değiştir</button></div></div>
+      <label for="note">Not <span class="hint">(isteğe bağlı)</span></label>
+      <input id="note" type="text" placeholder="Ör: Sadece ilk 5 soruyu al">
+      <div class="row" style="margin-top:14px"><button class="btn" id="go" disabled>Quize çevir</button></div>
+    </section>
+
+    <section class="card" id="out" aria-live="polite">
+      <h2>2. Quiz</h2>
+      <div class="empty">Fotoğraf yükleyip <b>Quize çevir</b>'e bas.</div>
+    </section>
+  </div>
+</main>
+<footer>Yunus Emre Güneş · Madlen case study için hazırlanmıştır · Çıkarılan soruları yayınlamadan önce kontrol edin.</footer>
+<script src="/assets/app.js"></script>
+<script>
+let dataUrl = null, quiz = null, mode = "edit";
+const drop = $("#drop");
+["dragover","dragenter"].forEach(e=>drop.addEventListener(e,(ev)=>{ev.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,()=>drop.classList.remove("over")));
+drop.addEventListener("drop",(ev)=>{ev.preventDefault(); if(ev.dataTransfer.files[0]) load(ev.dataTransfer.files[0]);});
+$("#file").onchange = (e) => e.target.files[0] && load(e.target.files[0]);
+$("#chg").onclick = () => $("#file").click();
+
+// Resize on the client so phone photos stay small and fast.
+function load(f) {
+  if (!f.type.startsWith("image/")) return showError($("#out"), "Lütfen bir fotoğraf (görsel) seç.");
+  const img = new Image(), url = URL.createObjectURL(f);
+  img.onload = () => {
+    const s = Math.min(1, 1800 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas"); c.width = img.width * s; c.height = img.height * s;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    dataUrl = c.toDataURL("image/jpeg", 0.85);
+    $("#img").src = dataUrl; $("#pv").style.display = "block"; drop.style.display = "none"; $("#go").disabled = false;
+    URL.revokeObjectURL(url);
+  };
+  img.onerror = () => showError($("#out"), "Bu görsel açılamadı. iPhone'da HEIC ise 'En Uyumlu' formatta çekmeyi deneyin.");
+  img.src = url;
+}
+
+function render() {
+  const qs = quiz.sorular || [];
+  let h = `<div class="row" style="justify-content:space-between"><h2 style="margin:0">${esc(quiz.baslik || "Quiz")}</h2>
+    <div class="tabs no-print" role="tablist"><button role="tab" aria-selected="${mode==="edit"}" data-m="edit">Öğretmen: düzenle</button><button role="tab" aria-selected="${mode==="play"}" data-m="play">Öğrenci önizleme</button></div></div>
+    <p class="muted">${esc(quiz.sinif_ders || "")} · ${qs.length} soru</p>`;
+  if (quiz.okunamayan) h += `<div class="err" style="background:var(--warn-soft);color:#7a4b00">Kontrol et: ${esc(quiz.okunamayan)}</div>`;
+  qs.forEach((q, i) => {
+    if (mode === "edit") {
+      h += `<div class="q"><div class="row" style="justify-content:space-between"><b>Soru ${i+1}</b><span class="pill">${esc((q.tip||"").replace("_"," "))}</span></div>
+        <textarea data-i="${i}" data-f="soru" style="min-height:60px;margin-top:6px">${esc(q.soru)}</textarea>
+        ${(q.secenekler||[]).map((o,j)=>`<input type="text" data-i="${i}" data-o="${j}" value="${esc(o)}" style="margin-top:6px">`).join("")}
+        <label>Doğru cevap</label><input type="text" data-i="${i}" data-f="dogru_cevap" value="${esc(q.dogru_cevap)}">
+        <label>Açıklama</label><input type="text" data-i="${i}" data-f="aciklama" value="${esc(q.aciklama)}"></div>`;
+    } else {
+      const opts = q.secenekler && q.secenekler.length ? q.secenekler : (q.tip === "dogru_yanlis" ? ["Doğru","Yanlış"] : null);
+      h += `<div class="q" id="q${i}"><b>${i+1}. ${esc(q.soru)}</b>
+        ${opts ? `<div class="opts">${opts.map((o,j)=>`<label><input type="radio" name="r${i}" value="${esc(o)}"> ${String.fromCharCode(65+j)}) ${esc(o)}</label>`).join("")}</div>`
+               : `<textarea placeholder="Cevabını yaz" style="min-height:60px;margin-top:8px"></textarea>`}
+        <div class="exp">✔ Doğru cevap: <b>${esc(q.dogru_cevap)}</b><br>${esc(q.aciklama)}</div></div>`;
+    }
+  });
+  h += mode === "play" ? `<div class="row no-print"><button class="btn" id="check">Cevapları kontrol et</button><span class="muted" id="score"></span></div>`
+                       : `<div class="row no-print"><button class="btn ghost small" id="json">Quizi indir (JSON)</button><button class="btn ghost small" onclick="window.print()">Yazdır / PDF</button></div>`;
+  $("#out").innerHTML = h;
+  $("#out").querySelectorAll(".tabs button").forEach(b => b.onclick = () => { mode = b.dataset.m; render(); });
+  $("#out").querySelectorAll("[data-f]").forEach(el => el.oninput = () => qs[+el.dataset.i][el.dataset.f] = el.value);
+  $("#out").querySelectorAll("[data-o]").forEach(el => el.oninput = () => qs[+el.dataset.i].secenekler[+el.dataset.o] = el.value);
+  if ($("#json")) $("#json").onclick = () => { const a=document.createElement("a"); a.href=URL.createObjectURL(new Blob([JSON.stringify(quiz,null,2)],{type:"application/json"})); a.download="quiz.json"; a.click(); };
+  if ($("#check")) $("#check").onclick = () => {
+    let ok = 0, n = 0;
+    qs.forEach((q, i) => {
+      const box = $("#q"+i); box.classList.add("done");
+      const sel = box.querySelector("input[type=radio]:checked");
+      if (!box.querySelector(".opts")) return;
+      n++;
+      box.querySelectorAll(".opts label").forEach(l => { const v = l.querySelector("input").value.trim().toLowerCase(); const right = v === String(q.dogru_cevap||"").trim().toLowerCase(); if (right) l.classList.add("right"); else if (l.contains(sel)) l.classList.add("wrong"); });
+      if (sel && sel.value.trim().toLowerCase() === String(q.dogru_cevap||"").trim().toLowerCase()) ok++;
+    });
+    $("#score").textContent = `Seçmeli sorular: ${ok} / ${n} doğru`;
+  };
+}
+
+$("#go").onclick = async () => {
+  if (!dataUrl) return;
+  const b = $("#go"); busy(b, true, "Kağıt okunuyor…");
+  $("#out").innerHTML = `<h2>2. Quiz</h2><div class="empty">Yapay zekâ kağıdı okuyor… (15-30 sn)</div>`;
+  try { quiz = await askAI("worksheet", { image: dataUrl, note: $("#note").value.trim() }); mode = "edit"; render(); }
+  catch (e) { showError($("#out"), e.message); }
+  finally { busy(b, false); }
+};
+</script>
+</body>
+</html>

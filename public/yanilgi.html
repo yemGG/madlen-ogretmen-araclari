@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kavram Yanılgısı Dedektörü · Öğretmen Araçları</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/"><i>Ö</i> Öğretmen Araçları</a>
+  <nav><a href="/yanilgi" aria-current="page">Yanılgı Dedektörü</a><a href="/puanla">Açık Uçlu Puanlayıcı</a><a href="/tara">Kağıttan Quiz</a></nav>
+</header>
+<main>
+  <h1>🔍 Kavram Yanılgısı Dedektörü</h1>
+  <p class="lead">Bir soruya sınıfın verdiği cevapları yapıştır; yapay zekâ yanlış cevapları gruplayıp her grubun arkasındaki yanılgıyı, kimlerin bu grupta olduğunu ve yarın derste yapabileceğin 5 dakikalık etkinliği çıkarsın.</p>
+
+  <div class="grid">
+    <section class="card">
+      <h2>1. Soruyu ve cevapları gir</h2>
+      <label for="q">Soru</label>
+      <textarea id="q" style="min-height:70px" placeholder="Ör: Kuvvetin birimi nedir? Neden?"></textarea>
+      <label for="a">Doğru / beklenen cevap</label>
+      <input id="a" type="text" placeholder="Ör: Newton (N). Kuvvet, kütle değil itme/çekme etkisidir.">
+      <label for="lvl">Sınıf / ders <span class="hint">(isteğe bağlı)</span></label>
+      <input id="lvl" type="text" placeholder="Ör: 7. sınıf Fen Bilimleri">
+      <label for="r">Öğrenci cevapları <span class="hint">— her satıra bir öğrenci, "İsim: cevap"</span></label>
+      <textarea id="r" style="min-height:190px" placeholder="Elif: Kilogram&#10;Can: newton&#10;Zeynep: kg çünkü ağırlık kg ile ölçülür"></textarea>
+      <div class="row" style="margin-top:14px">
+        <button class="btn" id="go">Yanılgıları bul</button>
+        <button class="link" id="ex" type="button">Örnek verilerle doldur</button>
+      </div>
+      <p class="muted" style="margin-top:10px">Öğrenci isimleri yerine numara da yazabilirsin. Veriler kaydedilmez.</p>
+    </section>
+
+    <section class="card" id="out" aria-live="polite">
+      <h2>2. Sonuç</h2>
+      <div class="empty">Cevapları girip <b>Yanılgıları bul</b>'a bas. Sonuç burada görünecek.</div>
+    </section>
+  </div>
+</main>
+<footer>Yunus Emre Güneş · Madlen case study için hazırlanmıştır · Yapay zekâ hata yapabilir, sonucu öğretmen gözüyle kontrol edin.</footer>
+<script src="/assets/app.js"></script>
+<script>
+saveDraft("yan_", ["q","a","lvl","r"]);
+$("#ex").onclick = () => {
+  $("#q").value = "Kuvvetin birimi aşağıdakilerden hangisidir? Neden?";
+  $("#a").value = "Newton (N). Kuvvet itme ya da çekme etkisidir; kilogram kütle birimidir.";
+  $("#lvl").value = "7. sınıf Fen Bilimleri";
+  $("#r").value = ["Elif: Kilogram","Can: Newton","Zeynep: newton, dinamometreyle ölçülür","Mert: kg çünkü ağırlığımızı kg ile söyleriz","Defne: Newton","Emir: Metre, kuvvet uzaklıkla ilgili","Ada: kilogram","Kerem: Newton","Asya: Joule","Yusuf: kg","Ela: bilmiyorum","Ömer: Newton çünkü bilim insanının adı","Nehir: Newton (N)","Aras: kilogram kuvvet","Lina: Joule enerji gibi","Deniz: Newton","Eymen: metre/saniye","Azra: N"].join("\n");
+};
+function render(res) {
+  const total = res.toplam || 0, ok = res.dogru_sayisi || 0;
+  const list = (res.yanilgilar || []);
+  let h = `<h2>2. Sonuç</h2>
+  <div class="stat"><div><b>${ok}/${total}</b><span>doğru cevap</span></div><div><b>${list.length}</b><span>yanılgı grubu</span></div></div>
+  <p>${esc(res.ozet)}</p>`;
+  list.forEach((m, i) => {
+    const n = (m.ogrenciler || []).length, pct = total ? Math.round(100 * n / total) : 0;
+    h += `<div class="mc"><h3>${i + 1}. ${esc(m.baslik)} <span class="pill bad">${n} öğrenci</span></h3>
+      <div class="bar"><i style="width:${pct}%"></i></div>
+      <div class="muted">${esc(m.aciklama)}</div>
+      <dl><dt>Kimler</dt><dd>${esc((m.ogrenciler || []).join(", "))}</dd>
+      <dt>Tipik cevap</dt><dd>“${esc(m.ornek_cevap)}”</dd>
+      <dt>5 dk etkinlik</dt><dd>${esc(m.ders_etkinligi)}</dd>
+      <dt>Kontrol sorusu</dt><dd>${esc(m.kontrol_sorusu)}</dd></dl></div>`;
+  });
+  if ((res.dogru_ama_eksik || []).length) h += `<p class="muted"><b>Doğru ama eksik:</b> ${esc(res.dogru_ama_eksik.join(", "))}</p>`;
+  h += `<div class="row no-print"><button class="btn ghost small" onclick="window.print()">Yazdır / PDF</button>
+        <button class="btn ghost small" id="csv">Excel'e aktar (CSV)</button></div>`;
+  $("#out").innerHTML = h;
+  $("#csv").onclick = () => downloadCSV("kavram-yanilgilari.csv", [["Yanılgı","Öğrenci sayısı","Öğrenciler","Açıklama","5 dk etkinlik","Kontrol sorusu"],
+    ...list.map((m) => [m.baslik, (m.ogrenciler||[]).length, (m.ogrenciler||[]).join(", "), m.aciklama, m.ders_etkinligi, m.kontrol_sorusu])]);
+}
+$("#go").onclick = async () => {
+  const p = { question: $("#q").value.trim(), answer: $("#a").value.trim(), level: $("#lvl").value.trim(), responses: $("#r").value.trim() };
+  if (!p.question || !p.responses) return showError($("#out"), "Soru ve en az birkaç öğrenci cevabı gerekli.");
+  if (p.responses.split("\n").filter(Boolean).length < 3) return showError($("#out"), "Anlamlı bir gruplama için en az 3 cevap gir.");
+  const b = $("#go"); busy(b, true, "Cevaplar inceleniyor…");
+  $("#out").innerHTML = `<h2>2. Sonuç</h2><div class="empty">Yapay zekâ cevapları grupluyor… (10-20 sn)</div>`;
+  try { render(await askAI("misconceptions", p)); } catch (e) { showError($("#out"), e.message); }
+  finally { busy(b, false); }
+};
+</script>
+</body>
+</html>

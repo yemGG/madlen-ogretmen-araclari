@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Açık Uçlu Puanlayıcı · Öğretmen Araçları</title>
+<link rel="stylesheet" href="/assets/style.css">
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/"><i>Ö</i> Öğretmen Araçları</a>
+  <nav><a href="/yanilgi">Yanılgı Dedektörü</a><a href="/puanla" aria-current="page">Açık Uçlu Puanlayıcı</a><a href="/tara">Kağıttan Quiz</a></nav>
+</header>
+<main>
+  <h1>✍️ Gerekçeli Açık Uçlu Puanlayıcı</h1>
+  <p class="lead">Rubriğini ve öğrenci cevaplarını gir. Yapay zekâ her cevaba bir puan önerir, <b>neden</b> o puanı verdiğini tek cümleyle yazar ve emin olmadığı cevapları işaretler. Son söz senin: puanları düzenle, onayla, Excel'e aktar.</p>
+
+  <section class="card">
+    <div class="grid" style="gap:14px">
+      <div>
+        <label for="q">Soru</label>
+        <textarea id="q" style="min-height:70px" placeholder="Ör: Sürtünme kuvvetinin günlük hayattaki bir faydasını açıkla."></textarea>
+        <label for="max">Maksimum puan</label>
+        <input id="max" type="number" min="1" max="100" value="5" style="max-width:120px">
+      </div>
+      <div>
+        <label for="rub">Rubrik / beklenen cevap</label>
+        <textarea id="rub" style="min-height:120px" placeholder="5: Doğru bir fayda + sürtünme ile ilişkisini açıklıyor&#10;3: Doğru fayda ama açıklama yok&#10;0: Yanlış/ilgisiz"></textarea>
+      </div>
+    </div>
+    <label for="r">Öğrenci cevapları <span class="hint">— her satır "İsim: cevap"</span></label>
+    <textarea id="r" style="min-height:160px"></textarea>
+    <div class="row" style="margin-top:14px">
+      <button class="btn" id="go">Puan önerilerini getir</button>
+      <button class="link" id="ex" type="button">Örnek verilerle doldur</button>
+    </div>
+  </section>
+
+  <section class="card" id="out" style="margin-top:18px" aria-live="polite">
+    <div class="empty">Öneriler burada tablo olarak görünecek.</div>
+  </section>
+</main>
+<footer>Yunus Emre Güneş · Madlen case study için hazırlanmıştır · Yapay zekâ önerileri öğretmen onayı olmadan nota dönüşmez.</footer>
+<script src="/assets/app.js"></script>
+<script>
+saveDraft("pua_", ["q","max","rub","r"]);
+$("#ex").onclick = () => {
+  $("#q").value = "Dinlediğin metinden yola çıkarak sürtünme kuvvetinin günlük hayattaki bir faydasını kendi cümlelerinle açıkla.";
+  $("#max").value = 5;
+  $("#rub").value = "5 puan: Günlük hayattan doğru bir fayda örneği verir VE bunun sürtünme sayesinde olduğunu açıklar (kaymayı önler, durmayı/tutunmayı sağlar).\n3-4 puan: Doğru bir fayda örneği verir ama sürtünmeyle ilişkisini açıklamaz.\n1-2 puan: Konuyla ilgili ama belirsiz/genel ifade (ör. 'sürtünme iyidir').\n0 puan: Yanlış, ilgisiz veya boş.";
+  $("#r").value = ["Elif Yıldız: Yürürken ayağımız kaymaz, arabalar fren yapabilir ve kalemle kağıda yazabiliriz.","Can Demir: Sürtünme sayesinde arabalar fren yapınca durabilir.","Mert Aydın: Kibrit çakabilmemizi sağlar.","Defne Şahin: Kalemle kağıda yazı yazabiliriz.","Ada Öztürk: sürtünme iyidir","Asya Yılmaz: Ellerimizi birbirine sürtünce ısınırız.","Ela Aksoy: bilmiyorum","Eymen Bulut: Topu tutabiliriz."].join("\n");
+};
+let rows = [];
+function pillFor(g){ return g==="yuksek"?'<span class="pill ok">emin</span>':g==="orta"?'<span class="pill warn">orta</span>':'<span class="pill bad">kontrol et</span>'; }
+function render(res, max) {
+  rows = (res.sonuclar || []).map((x) => ({ ...x, onay: false }));
+  const low = rows.filter((x) => x.guven === "dusuk").length;
+  let h = `<div class="row" style="justify-content:space-between;margin-bottom:8px"><h2 style="margin:0">Puan önerileri</h2>
+    <div class="row no-print"><button class="btn ghost small" id="okHigh">Emin olunanları onayla</button><button class="btn ghost small" id="csv">Excel'e aktar (CSV)</button></div></div>
+    <p class="muted">${rows.length} cevap · ${low} cevap "kontrol et" olarak işaretlendi (sarı satırlar). Puanı ve öğrenciye notu değiştirebilirsin.</p>
+    <div style="overflow-x:auto"><table><thead><tr><th>Öğrenci</th><th>Puan</th><th>Gerekçe</th><th>Öğrenciye not</th><th>Güven</th><th></th></tr></thead><tbody>`;
+  rows.forEach((x, i) => {
+    h += `<tr class="${x.guven==="dusuk"?"low":""}" data-i="${i}"><td><b>${esc(x.ogrenci)}</b></td>
+      <td><input type="number" min="0" max="${max}" step="0.5" value="${x.puan}" data-f="puan"> <span class="muted">/ ${max}</span></td>
+      <td class="muted">${esc(x.gerekce)}</td>
+      <td><textarea data-f="ogrenciye_not">${esc(x.ogrenciye_not)}</textarea></td>
+      <td>${pillFor(x.guven)}</td>
+      <td><button class="btn small ghost" data-ok>Onayla</button></td></tr>`;
+  });
+  h += `</tbody></table></div><p class="muted" id="cnt"></p>`;
+  $("#out").innerHTML = h;
+  const count = () => $("#cnt").textContent = `${rows.filter(r=>r.onay).length} / ${rows.length} onaylandı`;
+  count();
+  $("#out").querySelectorAll("tr[data-i]").forEach((tr) => {
+    const r = rows[+tr.dataset.i];
+    tr.querySelectorAll("[data-f]").forEach((el) => el.oninput = () => {
+      if (el.dataset.f === "puan") { let v = Math.max(0, Math.min(max, +el.value || 0)); r.puan = v; } else r[el.dataset.f] = el.value;
+    });
+    const b = tr.querySelector("[data-ok]");
+    b.onclick = () => { r.onay = !r.onay; b.textContent = r.onay ? "✓ Onaylandı" : "Onayla"; b.classList.toggle("ghost", !r.onay); count(); };
+  });
+  $("#okHigh").onclick = () => $("#out").querySelectorAll("tr[data-i]").forEach((tr) => { const r = rows[+tr.dataset.i]; if (r.guven === "yuksek" && !r.onay) tr.querySelector("[data-ok]").click(); });
+  $("#csv").onclick = () => downloadCSV("acik-uclu-puanlar.csv", [["Öğrenci","Puan","Maks","Gerekçe","Öğrenciye not","Güven","Onaylandı"], ...rows.map(r=>[r.ogrenci,r.puan,max,r.gerekce,r.ogrenciye_not,r.guven,r.onay?"evet":"hayır"])]);
+}
+$("#go").onclick = async () => {
+  const max = Math.max(1, Math.min(100, +$("#max").value || 5));
+  const p = { question: $("#q").value.trim(), max, rubric: $("#rub").value.trim(), responses: $("#r").value.trim() };
+  if (!p.question || !p.rubric || !p.responses) return showError($("#out"), "Soru, rubrik ve öğrenci cevapları gerekli.");
+  const b = $("#go"); busy(b, true, "Puanlanıyor…");
+  $("#out").innerHTML = `<div class="empty">Yapay zekâ her cevabı rubriğe göre okuyor… (10-30 sn)</div>`;
+  try { render(await askAI("grade", p), max); } catch (e) { showError($("#out"), e.message); }
+  finally { busy(b, false); }
+};
+</script>
+</body>
+</html>
