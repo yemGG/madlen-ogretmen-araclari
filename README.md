@@ -10,3 +10,5 @@ Stack: statik HTML/CSS/JS (`public/`) + Vercel serverless fonksiyonu (`api/ai.js
 Ortam değişkenleri: `GEMINI_API_KEY` (zorunlu), `GEMINI_MODEL` (isteğe bağlı, varsayılan `gemini-2.5-flash`).
 
 — Yunus Emre Güneş
+
+Canlı: https://madlen-ogretmen-araclari.vercel.app
