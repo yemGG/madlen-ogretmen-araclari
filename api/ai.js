@@ -2,7 +2,7 @@
 // Prompts are built here (server-side) so the endpoint is not an open AI proxy.
 // Provider: Google Gemini (GEMINI_API_KEY). Model can be overridden with GEMINI_MODEL.
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const MAX_TEXT = 20000;          // characters of user text per request
 const MAX_IMAGE_B64 = 6_000_000; // ~4.5 MB image
 
